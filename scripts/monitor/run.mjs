@@ -92,15 +92,30 @@ export function nextRowState(row, result, nowIso) {
       consecutive_failures: (row.consecutive_failures || 0) + 1,
     };
   }
-  const { hash } = normalizeBody(result.body, result.contentType);
+  const { hash, text } = normalizeBody(result.body, result.contentType);
   const base = { ...row, last_fetched_at: nowIso, http_status: result.status, consecutive_failures: 0 };
+  // Content columns (stage 2, JDC 2026-08-30): current_content holds the
+  // normalized text exactly as hashed (null for non-textual bodies, which
+  // are hashed as raw bytes); it moves to previous_content only when the
+  // hash changes, so a sticky 'changed' row always carries both sides of
+  // the diff the review surface renders.
   if (row.content_hash === null || row.content_hash === undefined) {
-    return { ...base, content_hash: hash, previous_hash: null, diff_status: "unchanged" };
+    return { ...base, content_hash: hash, previous_hash: null, current_content: text, previous_content: null, diff_status: "unchanged" };
   }
   if (hash === row.content_hash) {
-    return { ...base, diff_status: row.diff_status === "changed" ? "changed" : "unchanged" };
+    // Same hash means the same normalized text; `?? text` only backfills
+    // rows seeded before the content columns existed (stage-1 rows).
+    return { ...base, current_content: row.current_content ?? text, diff_status: row.diff_status === "changed" ? "changed" : "unchanged" };
   }
-  return { ...base, previous_hash: row.content_hash, content_hash: hash, changed_at: nowIso, diff_status: "changed" };
+  return {
+    ...base,
+    previous_hash: row.content_hash,
+    content_hash: hash,
+    previous_content: row.current_content ?? null,
+    current_content: text,
+    changed_at: nowIso,
+    diff_status: "changed",
+  };
 }
 
 /**

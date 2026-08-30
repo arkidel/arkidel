@@ -36,6 +36,8 @@ export function createMemoryStore(initialRows = []) {
             changed_at: null,
             diff_status: r.diff_status,
             consecutive_failures: 0,
+            current_content: null,
+            previous_content: null,
           });
           inserted += 1;
         } else if (rows.get(r.registry_id).ruleset_version !== r.ruleset_version) {
@@ -57,8 +59,24 @@ export function createMemoryStore(initialRows = []) {
 
 export async function createPgStore(connectionString) {
   const { default: pg } = await import("pg");
-  // TLS is governed by the URL (`?sslmode=verify-full`), never relaxed here.
-  const pool = new pg.Pool({ connectionString, max: 2 });
+  // TLS: when MONITOR_DB_CA is set (Sensitive env var, value = the Supabase
+  // CA certificate PEM, set by JDC in the Vercel dashboard), the chain is
+  // verified against that CA explicitly — overriding any sslmode param in
+  // the URL. The Supavisor pooler's certificate chain is signed by
+  // Supabase's own CA, which Node's default trust store does not carry, so
+  // sslmode=no-verify in MONITOR_DB_URL is the interim posture only until
+  // MONITOR_DB_CA is set; once it is, JDC drops no-verify from the URL.
+  // When MONITOR_DB_CA is absent, behavior is unchanged (URL governs).
+  //
+  // Connection constraint either way: the direct db.<ref> host is IPv6-only
+  // and unreachable from Vercel — MONITOR_DB_URL must use the Supavisor
+  // pooler host.
+  const ca = process.env.MONITOR_DB_CA;
+  const pool = new pg.Pool({
+    connectionString,
+    max: 2,
+    ...(ca ? { ssl: { ca, rejectUnauthorized: true } } : {}),
+  });
   return {
     async ensureRows(staticRows) {
       let inserted = 0;
@@ -80,7 +98,8 @@ export async function createPgStore(connectionString) {
       if (ids.length === 0) return [];
       const res = await pool.query(
         `SELECT registry_id, ruleset_version, last_fetched_at, http_status, content_hash,
-                previous_hash, changed_at, diff_status, consecutive_failures
+                previous_hash, changed_at, diff_status, consecutive_failures,
+                current_content, previous_content
            FROM public.monitor_source_state
           WHERE registry_id = ANY($1::text[])
           ORDER BY last_fetched_at ASC NULLS FIRST, registry_id ASC`,
@@ -92,11 +111,13 @@ export async function createPgStore(connectionString) {
       await pool.query(
         `UPDATE public.monitor_source_state
             SET last_fetched_at = $2, http_status = $3, content_hash = $4, previous_hash = $5,
-                changed_at = $6, diff_status = $7, consecutive_failures = $8
+                changed_at = $6, diff_status = $7, consecutive_failures = $8,
+                current_content = $9, previous_content = $10
           WHERE registry_id = $1`,
         [
           row.registry_id, row.last_fetched_at, row.http_status, row.content_hash,
           row.previous_hash, row.changed_at, row.diff_status, row.consecutive_failures,
+          row.current_content ?? null, row.previous_content ?? null,
         ],
       );
     },

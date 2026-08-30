@@ -820,7 +820,7 @@ const JURISDICTIONS = [
         deadline_trigger: "discovery or notification of breach",
         deadline_phrase: "without unreasonable delay",
         citation: "Va. Code Ann. § 18.2-186.6(B)",
-        source_url: "https://www.oag.state.va.us/programs-initiatives/computer-crime",
+        source_url: "https://www.oag.state.va.us/CCSWeb2/",
         condition: "Required whenever any Virginia resident is notified. No threshold. Notice without unreasonable delay; the same law-enforcement-delay provisions that apply to resident notification also apply to AG notification. Notification is sent to the Computer Crime Section of the Office of the Attorney General by mail (or follow current AG guidance on submission method).",
         harmGate: {
           standard: "causes, or the individual or entity reasonably believes has caused or will cause, identity theft or another fraud to any resident of the Commonwealth",

@@ -15,6 +15,7 @@ import AuthCallback from "./pages/AuthCallback.jsx";
 import AppArea from "./pages/AppArea.jsx";
 import BreachClock from "./breach-clock/BreachClock.jsx";
 import Incidents from "./pages/Incidents.jsx";
+import Monitor from "./pages/Monitor.jsx";
 import Account from "./pages/Account.jsx";
 
 export default function App() {
@@ -70,6 +71,17 @@ export default function App() {
                 element={
                   <RequireOrg>
                     <BreachClock />
+                  </RequireOrg>
+                }
+              />
+              {/* Internal change-monitoring review surface (stage 2, JDC
+                  rulings 2026-08-30). Org members only; reached by URL — no
+                  rail entry (it is an internal tool, not a module). */}
+              <Route
+                path="/monitor"
+                element={
+                  <RequireOrg>
+                    <Monitor />
                   </RequireOrg>
                 }
               />

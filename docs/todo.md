@@ -724,6 +724,10 @@ history share a Supabase backend and should be sequenced together.
 Monitoring items from the 2026-08-01 primary-source review cycle. Nothing
 here is law yet; nothing changes any encoded rule.
 
+- **Bill watching / pre-enactment tracking — deferred post-launch** (JDC
+  ruling 2026-08-30). Out of change-monitoring v1: no tracker code, no
+  placeholder. Revisit after launch. The items below remain manual watch
+  notes until then.
 - **EU Digital Omnibus PROPOSAL** — floats GDPR amendments including
   breach-notification changes. Not law; monitor. If enacted, re-run the
   EU/UK intake against the amended text.
@@ -757,7 +761,40 @@ here is law yet; nothing changes any encoded rule.
 
 ---
 
+## Change monitoring — operational watch items (queued 2026-08-30)
+
+From the first seed run (2026-08-30: 25 sources, 19 unchanged, 4
+fetch_error, 12.5s):
+
+- **malegislature and NY 899-aa(2) sources 403'd on the first run** —
+  likely bot filtering. Revisit fetch headers if the failures persist;
+  the /monitor surface flags them with the failing-source callout at 3+
+  consecutive failures.
+- **VA OAG requirements PDF** — the amended AG `source_url`
+  (`https://www.oag.state.va.us/CCSWeb2/`, JDC ruling (b) 2026-08-30) is
+  the landing page; revisit pointing at the requirements PDF now that the
+  diff surface exists (PDFs hash as raw bytes — no text diff).
+- **MONITOR_DB_CA** — set the Supabase CA PEM in Vercel (Sensitive), then
+  drop `sslmode=no-verify` from `MONITOR_DB_URL` (interim posture only;
+  see CLAUDE.md stage-2 ops notes).
+
+---
+
 ## Completed
+
+### 2026-08-30
+
+- **Change monitoring stage 2 — shipped** (JDC rulings 2026-08-30; full
+  enumerated record in CLAUDE.md "Change monitoring (stage 2)"). Model
+  triage in, advisory-only (`api/triage.mjs`, `monitor_triage`, prompt
+  `triage-v1`, cached by diff hash pair); acknowledgment always human
+  (`monitor_acknowledgments`, append-only; the only path that clears a
+  sticky `changed`); `/monitor` review surface (org members, counsel
+  register, deterministic client-side diff); content columns on
+  `monitor_source_state`; cron-route logging + `MONITOR_DB_CA` TLS
+  hardening; VA AG `source_url` amendment (first pipeline catch — OAG
+  restructure 404). Review timing batched at session start — no push
+  alerts in v1. Bill watching deferred post-launch.
 
 ### 2026-07-16
 

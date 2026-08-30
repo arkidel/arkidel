@@ -167,6 +167,67 @@ describe("runMonitor", () => {
   });
 });
 
+describe("content columns (stage 2)", () => {
+  it("stores normalized text on baseline and rotates current -> previous on change", async () => {
+    const store = createMemoryStore();
+    const pages = { ...ALL_OK, "https://example.test/one": "v1" };
+    const run = (ms) => runMonitor({ registry, store, fetchImpl: stubFetch(pages), now: makeClock(ms).now });
+
+    await run(T0);
+    let r = store.rows.get("aa-one");
+    expect(r.current_content).toBe("v1");
+    expect(r.previous_content).toBeNull();
+
+    // Unchanged fetch leaves the content columns alone.
+    await run(T0 + 1);
+    r = store.rows.get("aa-one");
+    expect(r.current_content).toBe("v1");
+    expect(r.previous_content).toBeNull();
+
+    // On a hash change, current moves to previous — both sides of the diff
+    // the review surface renders.
+    pages["https://example.test/one"] = "v2";
+    await run(T0 + 2);
+    r = store.rows.get("aa-one");
+    expect(r.current_content).toBe("v2");
+    expect(r.previous_content).toBe("v1");
+  });
+
+  it("backfills current_content for stage-1 rows that have a hash but no stored text", () => {
+    const row = {
+      registry_id: "x",
+      content_hash: sha256("a"),
+      previous_hash: null,
+      changed_at: null,
+      diff_status: "unchanged",
+      consecutive_failures: 0,
+      current_content: null,
+      previous_content: null,
+    };
+    const result = { ok: true, status: 200, contentType: "text/plain", body: Buffer.from("a") };
+    const next = nextRowState(row, result, "2026-08-30T05:30:00.000Z");
+    expect(next.diff_status).toBe("unchanged");
+    expect(next.current_content).toBe("a");
+  });
+
+  it("fetch errors never touch the content columns", () => {
+    const row = {
+      registry_id: "x",
+      content_hash: sha256("a"),
+      previous_hash: null,
+      changed_at: null,
+      diff_status: "unchanged",
+      consecutive_failures: 0,
+      current_content: "a",
+      previous_content: null,
+    };
+    const next = nextRowState(row, { ok: false, status: 404 }, "2026-08-30T05:30:00.000Z");
+    expect(next.diff_status).toBe("fetch_error");
+    expect(next.current_content).toBe("a");
+    expect(next.previous_content).toBeNull();
+  });
+});
+
 describe("staticRows / nextRowState", () => {
   it("maps fetch_mode to the initial diff_status", () => {
     expect(staticRows(registry).map((r) => r.diff_status)).toEqual(["pending", "pending", "pending", "manual"]);

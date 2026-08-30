@@ -782,13 +782,13 @@
       "fetch_mode": "auto"
     },
     {
-      "id": "va-va-code-ann-s-18-2-186-6-b-490d6f3b",
+      "id": "va-va-code-ann-s-18-2-186-6-b-aa48d35d",
       "jurisdiction": "va",
       "citation": "Va. Code Ann. § 18.2-186.6(B)",
       "citations": [
         "Va. Code Ann. § 18.2-186.6(B)"
       ],
-      "source_url": "https://www.oag.state.va.us/programs-initiatives/computer-crime",
+      "source_url": "https://www.oag.state.va.us/CCSWeb2/",
       "rule_fields": [
         "va.obligations[1].kind",
         "va.obligations[1].authority",

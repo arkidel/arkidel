@@ -926,6 +926,89 @@ own; a jurisdiction lacking the field fails generation loudly. Update the
 `verified` date and the intake form's Sign-off in the same commit when a
 jurisdiction is re-verified.
 
+### Change monitoring (stage 2, shipped 2026-08-30)
+
+Enumerated record of the JDC rulings and operational facts of 2026-08-30:
+
+**(i) Stage-2 rulings.** Model triage is IN, **advisory-only**:
+acknowledgment of a change is always human, and triage output never
+proposes rule values or citation strings, never clears a change, and
+never writes to `data.js`, `monitor_source_state`, or
+`monitor_acknowledgments`. Review timing is **batched at session start**
+— no push alerts in v1. **Bill watching / pre-enactment tracking is OUT
+of v1** — deferred post-launch; no tracker code, no placeholder.
+
+Architecture: `monitor_source_state` gained `current_content` /
+`previous_content` (the normalized text exactly as hashed; current moves
+to previous only on a hash change), so a sticky `changed` row carries
+both sides of its diff. `/monitor` is the auth-gated internal review
+surface (org members; route only, no rail entry): one table of
+registry.json sources joined to fetch state; a changed row expands to a
+deterministic client-side unified diff (`src/pages/monitor-diff.js` —
+Ink on Bone, Ember on changed-line markers only), an on-demand triage
+panel, and the acknowledgment form. `acknowledge()` in
+`src/data/monitor.js` is the ONLY path that clears a sticky `changed`:
+it appends the append-only `monitor_acknowledgments` audit row
+(disposition `reverified` | `dismissed_cosmetic` + note), then promotes
+the acknowledged hash to baseline by resetting `diff_status` — guarded
+on `content_hash`, so an ack of an older change never clears a newer
+one. `reverified` does NOT touch `data.js` — verified-date changes
+remain JDC-signed amendments through the normal channel; the ack note
+records where the amendment landed. RLS (migration
+`20260830120000_monitor_stage2.sql`): org members read all three
+monitor tables; the app's only writes are the ack insert and a
+column-level-granted `diff_status` reset pinned to `'unchanged'` by the
+policy's WITH CHECK; ack and triage tables are append-only (no
+update/delete grants). `api/triage.mjs` verifies the caller's Supabase
+access token, reads both content columns server-side through the
+caller-scoped client (RLS governs), calls the Anthropic API
+(`ANTHROPIC_API_KEY`, Sensitive), caches by `diff_hash_pair`
+(`previous:current`), and stores prompt version `triage-v1` output in
+`monitor_triage`. The panel renders the persistent label
+"Model-generated triage — advisory only. Deterministic outputs are
+never model-generated; this characterization does not clear the
+change." Triage runs per changed row on demand only, never
+automatically. Copy on the whole surface is counsel register ("the
+source changed," "notice provisions may be affected").
+
+**(ii) Virginia is the first jurisdiction verified under the enum-152
+verified-date duty** (commit `d05f61b`, JDC sign-off 2026-08-29).
+
+**(iii) Incident deletion ruling executed 2026-08-29.** Kept as
+fixtures: TX·CO (dated deadline), CA·TX·CO+5 (eight-jurisdiction),
+Delaware Test 1 (closed status), Test Incident 3 (MA strength gate),
+Test Incident 2 (EU+US mix, VA unset-defeater specimen). Five deleted.
+
+**(iv) Monitor operational record.** First seed run 2026-08-30: 25
+sources, 19 unchanged, 4 fetch_error, 12.5s elapsed. First pipeline
+catch: the VA OAG Computer Crime page 404'd after an OAG restructure;
+`source_url` amended to `https://www.oag.state.va.us/CCSWeb2/` (JDC
+ruling (b) 2026-08-30 — landing page over the requirements PDF; the PDF
+is revisited once the diff surface exists). Watch items: the
+malegislature and NY 899-aa(2) sources 403'd on the first run —
+revisit fetch headers if persistent.
+
+**(v) Ops notes.** `MONITOR_DB_URL` must use the Supavisor pooler host
+(the direct `db.<ref>` host is IPv6-only and unreachable from Vercel)
+with the `monitor_bot` role, port 5432. Proper TLS: `MONITOR_DB_CA`
+(Sensitive; the Supabase CA certificate PEM) makes `store.mjs` verify
+the chain (`rejectUnauthorized: true`); until it is set,
+`sslmode=no-verify` in the URL is the interim posture, dropped by JDC
+once the CA var lands. Rotating `CRON_SECRET` or any env var requires a
+redeploy to take effect. `vercel env pull` returns "[SENSITIVE]"
+placeholders for Sensitive vars. The on-demand monitor trigger is:
+
+```
+curl -s -H "Authorization: Bearer <CRON_SECRET>" \
+  -H "x-vercel-protection-bypass: <automation bypass token>" \
+  https://arkidel.vercel.app/api/monitor
+```
+
+(supersedes the earlier "npx vercel curl" note; share-link cookies die
+on every redeploy and are not a runbook pattern). The cron route logs
+its summary JSON on success and the failure reason on every 500 path,
+so run history reads from the Vercel runtime logs.
+
 ### `docs/intake-forms.md` — audit trail
 
 The formal intake forms for every jurisdiction modeled in `data.js`. Each
