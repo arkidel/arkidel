@@ -61,7 +61,13 @@ post-SB-446 verification") rather than generic messages.
 **`RULESET_VERSION` (serverless bundle, JDC 2026-08-22).** `data.js` exports
 `RULESET_VERSION`, a date-based string (`"2026-08-22"` at introduction). It
 is bumped on **every** substance commit to this file — a `data.js` substance
-diff without a `RULESET_VERSION` bump fails review. The engine carries it on
+diff without a `RULESET_VERSION` bump fails review. **Precedent (JDC
+2026-09-13): `source_url`-only amendments are provenance, not rule
+substance, and take no `RULESET_VERSION` bump** — they change where a rule
+is monitored/verified from, not what any rule says (applied to the VA AG
+amendment of 2026-08-30 retroactively and the two NY amendments of
+2026-09-13). They remain protected-file changes requiring JDC sign-off and
+a registry regeneration. The engine carries it on
 every computed result as `ruleset_version` (refusals included) and the memo
 prints it in the generation footer ("Generated … · Ruleset 2026-08-22 ·
 arkidel.com"), so any future API response identifies the rules it was
@@ -1008,6 +1014,58 @@ curl -s -H "Authorization: Bearer <CRON_SECRET>" \
 on every redeploy and are not a runbook pattern). The cron route logs
 its summary JSON on success and the failure reason on every 500 path,
 so run history reads from the Vercel runtime logs.
+
+### Change monitoring (stage 2.1, shakedown fixes, 2026-09-13)
+
+Enumerated record of the JDC session of 2026-09-13:
+
+**(i) Operational record.** First seed 2026-08-30; 15 nightly runs
+completed by 2026-09-13. Six real changes caught: NY DOS (Sep 10, news
+rotation), NY DFS (Sep 11, site reorg), CT (Sep 12, AG banner), and EU
+Art. 33/34 + VA § 18.2-186.6(B) + VA § 32.1-127.1:05 (Sep 13, template
+changes) — **all verified cosmetic against the modeled rules
+2026-09-13**.
+
+**(ii) First live acknowledgment round (2026-09-13), and the house
+correction method.** 14 entries: 7 bare `reverified` acknowledgments
+superseded by 7 corrective `dismissed_cosmetic` entries. Because the
+trail is append-only, **supersession — a corrective entry appended
+after the entry it corrects — is the house correction method**; earlier
+entries are never edited or deleted. The bare-entry defect itself is
+closed by the stage-2.1 ack-form guardrails: no pre-selected
+disposition, and the note is required, non-empty.
+
+**(iii) RULESET_VERSION precedent.** URL-only `source_url` amendments
+are provenance, not rule substance — no bump (recorded in the
+`RULESET_VERSION` rule above). Applied here to the two NY amendments:
+NY DFS → `https://www.dfs.ny.gov/cybersecurity` (site reorg; the old
+URL redirects — monitor the canonical page) and NY DOS →
+`https://dos.ny.gov/data-security-breach-management` (the homepage is a
+news feed; repointed to the Division of Consumer Protection's
+breach-management guidance page). The DOS amendment rotated its
+URL-hash-suffixed registry id; the DFS id (citation-unique, no suffix)
+did not rotate, so its row diffs old page vs new page — one expected
+`changed` to acknowledge. `scripts/monitor/list-orphans.mjs` lists
+monitor_source_state rows absent from registry.json (**listing only —
+deleting monitor state is a JDC action**).
+
+**(iv) Stage-2.1 fixes.** `/monitor`: ack-form guardrails per (ii);
+every row shows its source host + path in small type under the citation
+(rows sharing a citation were indistinguishable). Fetch strategy
+(`scripts/monitor/run.mjs`): all fetches send a mainstream browser
+User-Agent + Accept-Language (`FETCH_HEADERS`; the self-identifying UA
+drew 403s from malegislature.gov and the NY 899-aa(2) source on all 15
+runs); `cga.ct.gov` gets a 40s timeout and one extra retry
+(`fetchPlanFor`; 15 consecutive connection failures); the normalizer
+strips the FETCH DATE rendered as a numeric M/D/YYYY token
+(`stripFetchDateTokens` — law.lis embeds a current-date stamp that
+would flip both VA sources nightly; deterministic, fetch-date-only,
+pinned by tests). The date-strip changed normalized output for affected
+sources — a one-time `changed` wave on the first post-deploy run is
+expected; acks follow. **Known limitation, recorded (no headless
+browser in v1):** dos.ny.gov and dfs.ny.gov are JS-rendered, so their
+hashes track the served shell and flip on frontend deploys; the
+repointed pages reduce the noise and the ack flow absorbs the rest.
 
 ### `docs/intake-forms.md` — audit trail
 

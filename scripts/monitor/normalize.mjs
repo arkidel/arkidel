@@ -68,6 +68,27 @@ export function normalizeHtml(html) {
   return text.replace(/\s+/g, " ").trim();
 }
 
+/**
+ * Strip the FETCH DATE rendered as a date token (stage 2.1, JDC 2026-09-13).
+ * law.lis.virginia.gov now embeds a current-date stamp (e.g. "9/13/2026"),
+ * which would flip both VA sources' hashes nightly. Deterministic rule: the
+ * given fetch date — and only that date — is removed wherever it appears as
+ * a numeric M/D/YYYY or MM/DD/YYYY token (UTC date parts; the nightly run at
+ * 05:30 UTC and an ET-stamped page agree on the calendar date at that hour).
+ * Other dates, including the same date in other renderings, are content and
+ * stay. Same bytes + same fetch date always produce the same text and hash.
+ */
+export function stripFetchDateTokens(text, fetchDate) {
+  if (!fetchDate || !text) return text;
+  const d = new Date(fetchDate);
+  if (isNaN(d.getTime())) return text;
+  const m = d.getUTCMonth() + 1;
+  const day = d.getUTCDate();
+  const y = d.getUTCFullYear();
+  const re = new RegExp(`(?<![0-9/])0?${m}/0?${day}/${y}(?![0-9/])`, "g");
+  return text.replace(re, " ").replace(/\s+/g, " ").trim();
+}
+
 export function sha256(input) {
   return createHash("sha256").update(input).digest("hex");
 }
@@ -80,11 +101,14 @@ export function isTextual(contentType) {
 /**
  * Normalize a fetched body to { text, hash }. `body` is a Buffer/Uint8Array;
  * textual content types are decoded as UTF-8 and normalized, everything else
- * is hashed as raw bytes (text = null).
+ * is hashed as raw bytes (text = null). When `fetchDate` is given, textual
+ * output additionally drops that date's numeric tokens
+ * (stripFetchDateTokens) BEFORE hashing, so pages stamping the current date
+ * hash identically night over night.
  */
-export function normalizeBody(body, contentType) {
+export function normalizeBody(body, contentType, fetchDate) {
   if (isTextual(contentType)) {
-    const text = normalizeHtml(Buffer.from(body).toString("utf8"));
+    const text = stripFetchDateTokens(normalizeHtml(Buffer.from(body).toString("utf8")), fetchDate);
     return { text, hash: sha256(text) };
   }
   return { text: null, hash: sha256(Buffer.from(body)) };

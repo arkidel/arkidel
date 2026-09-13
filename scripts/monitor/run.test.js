@@ -8,7 +8,7 @@
 //   - manual rows are never fetched
 
 import { describe, expect, it } from "vitest";
-import { runMonitor, nextRowState, staticRows } from "./run.mjs";
+import { runMonitor, nextRowState, staticRows, FETCH_HEADERS, fetchPlanFor } from "./run.mjs";
 import { createMemoryStore } from "./store.mjs";
 import { sha256 } from "./normalize.mjs";
 
@@ -164,6 +164,60 @@ describe("runMonitor", () => {
     await runMonitor({ registry, store, fetchImpl: stubFetch(pages), now: makeClock(T0).now });
     expect(calls).toBe(2);
     expect(store.rows.get("aa-one").diff_status).toBe("unchanged");
+  });
+});
+
+describe("fetch strategy (stage 2.1)", () => {
+  it("sends a mainstream browser User-Agent and Accept-Language on every fetch", async () => {
+    // Config shape: a browser UA, not a self-identifying monitor UA (which
+    // drew bot filtering — 403s on all 15 runs for two sources).
+    expect(FETCH_HEADERS["user-agent"]).toMatch(/^Mozilla\/5\.0 /);
+    expect(FETCH_HEADERS["user-agent"]).not.toMatch(/arkidel/i);
+    expect(FETCH_HEADERS["accept-language"]).toBe("en-US,en;q=0.9");
+
+    // And the runner actually sends exactly these headers.
+    const store = createMemoryStore();
+    const seen = [];
+    const fetchImpl = async (url, opts) => {
+      seen.push(opts.headers);
+      return htmlResponse("ok");
+    };
+    await runMonitor({ registry, store, fetchImpl, now: makeClock(T0).now });
+    expect(seen.length).toBeGreaterThan(0);
+    for (const headers of seen) expect(headers).toBe(FETCH_HEADERS);
+  });
+
+  it("gives cga.ct.gov a longer timeout and one extra retry; defaults elsewhere", () => {
+    expect(fetchPlanFor("https://www.cga.ct.gov/current/pub/chap_669.htm", 20_000)).toEqual({
+      timeoutMs: 20_000,
+      attempts: 2,
+    });
+    expect(fetchPlanFor("https://cga.ct.gov/current/pub/chap_669.htm", 20_000)).toEqual({
+      timeoutMs: 40_000,
+      attempts: 3,
+    });
+    expect(fetchPlanFor("https://law.lis.virginia.gov/vacode/", 20_000)).toEqual({
+      timeoutMs: 20_000,
+      attempts: 2,
+    });
+    expect(fetchPlanFor("not a url", 20_000)).toEqual({ timeoutMs: 20_000, attempts: 2 });
+  });
+
+  it("uses the extra attempt on repeated connection failures to the override host", async () => {
+    const store = createMemoryStore();
+    const reg = {
+      ruleset_version: "2026-09-13",
+      sources: [{ id: "ct-x", jurisdiction: "ct", source_url: "https://cga.ct.gov/x", fetch_mode: "auto", ruleset_version: "2026-09-13" }],
+    };
+    let calls = 0;
+    const fetchImpl = async () => {
+      calls += 1;
+      if (calls < 3) throw new Error("ECONNREFUSED");
+      return htmlResponse("finally");
+    };
+    await runMonitor({ registry: reg, store, fetchImpl, now: makeClock(T0).now, budgetSeconds: 600 });
+    expect(calls).toBe(3);
+    expect(store.rows.get("ct-x").diff_status).toBe("unchanged");
   });
 });
 

@@ -669,7 +669,7 @@ const JURISDICTIONS = [
         deadline_trigger: "discovery of breach",
         deadline_phrase: "without delaying notice to residents",
         citation: "N.Y. Gen. Bus. Law § 899-aa(8)(a)",
-        source_url: "https://dos.ny.gov/",
+        source_url: "https://dos.ny.gov/data-security-breach-management",
         condition: "Required whenever any New York resident is notified, in parallel with AG and State Police notification. The AG's online breach reporting portal is the standard route for simultaneous submission to all three.",
         conditionalGates: [
           {
@@ -741,7 +741,7 @@ const JURISDICTIONS = [
         title: "NYDFS sectoral overlay — covered entities have a separate 72-hour notification under 23 NYCRR Part 500",
         content: "If the entity is a 'covered entity' under 23 NYCRR Part 500.1 (i.e., regulated by the New York Department of Financial Services), the entity must additionally notify NYDFS within 72 hours of determining that a cybersecurity event has occurred, in accordance with 23 NYCRR § 500.17(a). This is in addition to the AG / Department of State / State Police notification above and is governed by the DFS cybersecurity regulations rather than § 899-aa. The February 14, 2025 chapter amendment to § 899-aa (S804) clarified that the DFS-notification carve-out applies only to NYDFS-regulated entities; non-regulated entities do NOT owe DFS notification under § 899-aa(8). Respond does not model the 72-hour DFS clock because it depends on entity-type characteristics outside the breach facts. If you are a NYDFS covered entity, treat the DFS deadline as the binding clock for DFS, separate from this analysis.",
         citation: "23 NYCRR § 500.17(a); N.Y. Gen. Bus. Law § 899-aa(8)(a)(ii)",
-        source_url: "https://www.dfs.ny.gov/industry_guidance/cybersecurity",
+        source_url: "https://www.dfs.ny.gov/cybersecurity",
       },
       {
         id: "ny-hipaa-cross-link",

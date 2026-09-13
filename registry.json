@@ -602,13 +602,13 @@
       "fetch_mode": "auto"
     },
     {
-      "id": "ny-n-y-gen-bus-law-s-899-aa-8-a-ec0ce303",
+      "id": "ny-n-y-gen-bus-law-s-899-aa-8-a-abdf2094",
       "jurisdiction": "ny",
       "citation": "N.Y. Gen. Bus. Law § 899-aa(8)(a)",
       "citations": [
         "N.Y. Gen. Bus. Law § 899-aa(8)(a)"
       ],
-      "source_url": "https://dos.ny.gov/",
+      "source_url": "https://dos.ny.gov/data-security-breach-management",
       "rule_fields": [
         "ny.obligations[2].kind",
         "ny.obligations[2].authority",
@@ -668,7 +668,7 @@
       "citations": [
         "23 NYCRR § 500.17(a); N.Y. Gen. Bus. Law § 899-aa(8)(a)(ii)"
       ],
-      "source_url": "https://www.dfs.ny.gov/industry_guidance/cybersecurity",
+      "source_url": "https://www.dfs.ny.gov/cybersecurity",
       "rule_fields": [
         "ny.counselNotes[0].id",
         "ny.counselNotes[0].placement",

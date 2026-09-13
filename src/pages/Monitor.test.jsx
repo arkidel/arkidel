@@ -24,7 +24,7 @@ const { mockData, mockAuth } = vi.hoisted(() => ({
 vi.mock("../data/monitor.js", () => mockData);
 vi.mock("../auth/AuthProvider.jsx", () => ({ useAuth: () => mockAuth.value }));
 
-import Monitor, { TRIAGE_ADVISORY_LABEL } from "./Monitor.jsx";
+import Monitor, { TRIAGE_ADVISORY_LABEL, sourceHostPath } from "./Monitor.jsx";
 
 const SOURCE_A = registry.sources[0].id;
 const SOURCE_B = registry.sources[1].id;
@@ -74,6 +74,27 @@ describe("Monitor table states", () => {
     expect(screen.getByRole("button", { name: /the source changed — review/i })).toBeTruthy();
     // Never-fetched sources render as awaiting their first fetch.
     expect(screen.getAllByText("Awaiting first fetch").length).toBeGreaterThan(0);
+  });
+
+  // Stage 2.1 (JDC 2026-09-13): rows sharing a citation were
+  // indistinguishable — every row carries its source host + path in small
+  // type under the citation.
+  it("labels every row with the source host + path under the citation", async () => {
+    render(<Monitor />);
+    await screen.findByText("No change");
+
+    for (const source of registry.sources) {
+      const label = sourceHostPath(source.source_url);
+      expect(label).not.toMatch(/^https?:/);
+      expect(label).not.toMatch(/^www\./);
+      // EU Art. 33/34 share one host+path (they differ by URL fragment), so
+      // a label can legitimately appear on more than one row.
+      expect(screen.getAllByText(label).length).toBeGreaterThan(0);
+    }
+    expect(sourceHostPath("https://www.dfs.ny.gov/cybersecurity")).toBe("dfs.ny.gov/cybersecurity");
+    expect(sourceHostPath("https://dos.ny.gov/data-security-breach-management")).toBe(
+      "dos.ny.gov/data-security-breach-management"
+    );
   });
 
   it("expands a changed row to the unified diff of previous vs current text", async () => {
@@ -133,20 +154,57 @@ describe("acknowledgment flow", () => {
     await expandChanged(user);
 
     await user.click(screen.getByLabelText(/re-verified against the modeled provisions/i));
+    await user.type(screen.getByLabelText(/acknowledgment note/i), "Re-checked against the intake form.");
     await user.click(screen.getByRole("button", { name: /record acknowledgment/i }));
 
     expect(await screen.findByText(/a newer change has since been detected/i)).toBeTruthy();
   });
 
-  it("disables the confirm control until a disposition is chosen", async () => {
+  // Stage-2.1 guardrails (JDC 2026-09-13, after the first live round
+  // produced 7 bare 'reverified' entries): nothing pre-selected, and the
+  // note is required — the confirm control stays disabled until BOTH an
+  // explicit disposition and a non-empty note exist.
+  it("pre-selects no disposition and blocks submission until one is chosen AND a note is entered", async () => {
     const user = userEvent.setup();
     render(<Monitor />);
     await expandChanged(user);
 
+    const radios = screen.getAllByRole("radio");
+    expect(radios.length).toBe(2);
+    for (const radio of radios) expect(radio.checked).toBe(false);
+
     const confirm = screen.getByRole("button", { name: /record acknowledgment/i });
     expect(confirm.disabled).toBe(true);
+
+    // Disposition alone is not enough.
     await user.click(screen.getByLabelText(/re-verified against the modeled provisions/i));
+    expect(confirm.disabled).toBe(true);
+
+    // A whitespace-only note does not count.
+    await user.type(screen.getByLabelText(/acknowledgment note/i), "   ");
+    expect(confirm.disabled).toBe(true);
+
+    await user.type(screen.getByLabelText(/acknowledgment note/i), "Re-verified; no amendment needed.");
     expect(confirm.disabled).toBe(false);
+
+    // The recorded note is trimmed.
+    await user.click(confirm);
+    await waitFor(() => expect(mockData.acknowledge).toHaveBeenCalledTimes(1));
+    expect(mockData.acknowledge).toHaveBeenCalledWith(
+      expect.objectContaining({ note: "Re-verified; no amendment needed." })
+    );
+  });
+
+  it("blocks submission with a note but no disposition", async () => {
+    const user = userEvent.setup();
+    render(<Monitor />);
+    await expandChanged(user);
+
+    await user.type(screen.getByLabelText(/acknowledgment note/i), "A note without a choice.");
+    const confirm = screen.getByRole("button", { name: /record acknowledgment/i });
+    expect(confirm.disabled).toBe(true);
+    await user.click(confirm);
+    expect(mockData.acknowledge).not.toHaveBeenCalled();
   });
 });
 

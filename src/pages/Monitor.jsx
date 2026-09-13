@@ -15,8 +15,8 @@
 //     diff hash pair, never run automatically, and never able to clear the
 //     change;
 //   - the acknowledgment form — the ONLY path that clears a sticky change,
-//     and it is always human (disposition + optional note, recorded
-//     append-only).
+//     and it is always human (an explicitly chosen disposition + a required
+//     note, recorded append-only — stage-2.1 guardrails, JDC 2026-09-13).
 // Rows failing repeatedly (3+ consecutive failures) get a flat callout row;
 // no diff, no acknowledgment.
 
@@ -109,6 +109,20 @@ const fmtStamp = (iso) => {
 
 const diffHashPairOf = (state) =>
   state?.previous_hash && state?.content_hash ? `${state.previous_hash}:${state.content_hash}` : null;
+
+// Compact provenance label — host + path, no scheme, no "www." (stage 2.1,
+// JDC 2026-09-13): rows sharing a citation (e.g. the three NY § 899-aa
+// sources) were indistinguishable in the table.
+export function sourceHostPath(url) {
+  try {
+    const u = new URL(url);
+    const host = u.hostname.replace(/^www\./, "");
+    const path = u.pathname.replace(/\/$/, "");
+    return `${host}${path}${u.search || ""}`;
+  } catch {
+    return String(url || "");
+  }
+}
 
 function Dash() {
   return <span style={{ color: MIST }}>—</span>;
@@ -295,15 +309,21 @@ function TriagePanel({ registryId, diffHashPair }) {
 
 // ---- Acknowledgment form ---------------------------------------------------
 
+// Guardrails (stage 2.1, JDC 2026-09-13, after the first live ack round
+// produced 7 bare 'reverified' entries in seconds): no disposition is ever
+// pre-selected, and the note is REQUIRED, non-empty — an acknowledgment
+// clears a sticky change, so it must record an explicit choice and its
+// basis, never a reflex click.
 function AckForm({ registryId, acknowledgedHash, onAcknowledged }) {
   const auth = useAuth();
   const [disposition, setDisposition] = useState("");
   const [note, setNote] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(null);
+  const incomplete = !disposition || !note.trim();
 
   const submit = async () => {
-    if (!disposition || saving) return;
+    if (incomplete || saving) return;
     setSaving(true);
     setError(null);
     try {
@@ -311,7 +331,7 @@ function AckForm({ registryId, acknowledgedHash, onAcknowledged }) {
         registryId,
         acknowledgedHash,
         disposition,
-        note,
+        note: note.trim(),
         userId: auth?.user?.id,
       });
       onAcknowledged(promoted);
@@ -356,7 +376,7 @@ function AckForm({ registryId, acknowledgedHash, onAcknowledged }) {
         aria-label="Acknowledgment note"
         value={note}
         onChange={(e) => setNote(e.target.value)}
-        placeholder="Optional note — where a signed amendment landed, if applicable."
+        placeholder="Required — the basis for this disposition; where a signed amendment landed, if applicable."
         rows={2}
         style={{
           width: "100%",
@@ -378,7 +398,7 @@ function AckForm({ registryId, acknowledgedHash, onAcknowledged }) {
       <button
         type="button"
         onClick={submit}
-        disabled={!disposition || saving}
+        disabled={incomplete || saving}
         style={{
           marginTop: 10,
           fontFamily: SANS_STACK,
@@ -389,8 +409,8 @@ function AckForm({ registryId, acknowledgedHash, onAcknowledged }) {
           border: "none",
           borderRadius: 8,
           padding: "8px 16px",
-          cursor: !disposition || saving ? "default" : "pointer",
-          opacity: !disposition || saving ? 0.55 : 1,
+          cursor: incomplete || saving ? "default" : "pointer",
+          opacity: incomplete || saving ? 0.55 : 1,
         }}
       >
         {saving ? "Recording…" : "Record acknowledgment"}
@@ -536,6 +556,18 @@ function FragmentRow({ source, state, status, changed, failing, expanded, pair, 
       <tr>
         <td style={cellStyle}>
           <span style={{ fontFamily: MONO_STACK, fontSize: 12.5 }}>{source.citation}</span>
+          <span
+            style={{
+              display: "block",
+              fontFamily: MONO_STACK,
+              fontSize: 10.5,
+              color: "rgba(44,36,24,0.55)",
+              marginTop: 2,
+              wordBreak: "break-word",
+            }}
+          >
+            {sourceHostPath(source.source_url)}
+          </span>
         </td>
         <td style={cellStyle}>{source.jurisdiction.toUpperCase()}</td>
         <td style={cellStyle}>

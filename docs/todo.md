@@ -766,21 +766,47 @@ here is law yet; nothing changes any encoded rule.
 From the first seed run (2026-08-30: 25 sources, 19 unchanged, 4
 fetch_error, 12.5s):
 
-- **malegislature and NY 899-aa(2) sources 403'd on the first run** —
-  likely bot filtering. Revisit fetch headers if the failures persist;
-  the /monitor surface flags them with the failing-source callout at 3+
-  consecutive failures.
+- ~~**malegislature and NY 899-aa(2) sources 403'd**~~ — **resolved into
+  the stage-2.1 fetch strategy (2026-09-13)**: all fetches now send a
+  mainstream browser User-Agent + Accept-Language (`FETCH_HEADERS` in
+  `scripts/monitor/run.mjs`). Confirm the 403s clear over the next runs.
+- ~~**VA law.lis date-stamp**~~ — **resolved into the stage-2.1 normalizer
+  (2026-09-13)**: `stripFetchDateTokens` removes the fetch date's numeric
+  M/D/YYYY token before hashing. Expect a one-time `changed` wave for
+  affected sources on the first post-deploy run; acknowledge through
+  /monitor.
+- **cga.ct.gov connection failures** — stage 2.1 gives the host a 40s
+  timeout and one extra retry (`fetchPlanFor`); if the refusals persist
+  past that, the source may need a different host or manual mode.
+- **JS-rendered NY sources (dos.ny.gov, dfs.ny.gov)** — known limitation,
+  recorded 2026-09-13: no headless browser in v1, so hashes track the
+  served shell and flip on frontend deploys. The 2026-09-13 repointed
+  URLs reduce the noise; the ack flow absorbs the rest.
 - **VA OAG requirements PDF** — the amended AG `source_url`
   (`https://www.oag.state.va.us/CCSWeb2/`, JDC ruling (b) 2026-08-30) is
   the landing page; revisit pointing at the requirements PDF now that the
-  diff surface exists (PDFs hash as raw bytes — no text diff).
+  diff surface exists (PDFs hash as raw bytes — no text diff). OPEN.
 - **MONITOR_DB_CA** — set the Supabase CA PEM in Vercel (Sensitive), then
   drop `sslmode=no-verify` from `MONITOR_DB_URL` (interim posture only;
-  see CLAUDE.md stage-2 ops notes).
+  see CLAUDE.md stage-2 ops notes). OPEN.
 
 ---
 
 ## Completed
+
+### 2026-09-13
+
+- **Change monitoring stage 2.1 — shakedown fixes shipped** (JDC session
+  2026-09-13; full enumerated record in CLAUDE.md "Change monitoring
+  (stage 2.1)"). Two NY `source_url` amendments (DFS site reorg, DOS
+  repoint to the breach-management guidance page) under the new
+  RULESET_VERSION precedent (URL-only = provenance, no bump); ack-form
+  guardrails (no pre-selected disposition, note required) after the first
+  live round's 7 bare entries — supersession is the house correction
+  method for the append-only trail; per-row source host+path labels;
+  browser fetch headers; cga.ct.gov timeout/retry override; normalizer
+  fetch-date strip; `scripts/monitor/list-orphans.mjs` (listing only).
+  15 nightly runs at this point; six catches, all verified cosmetic.
 
 ### 2026-08-30
 

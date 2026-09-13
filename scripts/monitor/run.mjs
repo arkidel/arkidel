@@ -49,7 +49,39 @@ export function staticRows(registry) {
   }));
 }
 
-const USER_AGENT = "ArkidelChangeMonitor/1 (+https://arkidel.com)";
+// Fetch headers (stage 2.1, JDC 2026-09-13): a mainstream browser
+// User-Agent + Accept-Language on ALL fetches. The self-identifying
+// "ArkidelChangeMonitor" UA drew bot filtering — malegislature.gov and the
+// NY 899-aa(2) source 403'd on all 15 nightly runs to date.
+export const FETCH_HEADERS = {
+  "user-agent":
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36",
+  accept: "text/html,application/xhtml+xml,application/pdf,*/*;q=0.8",
+  "accept-language": "en-US,en;q=0.9",
+};
+
+// Per-host overrides (stage 2.1): cga.ct.gov refused the connection on 15
+// consecutive runs — give it a longer per-request timeout and one extra
+// retry beyond the standard single retry. Everything else keeps the
+// defaults.
+const HOST_FETCH_OVERRIDES = {
+  "cga.ct.gov": { timeoutMs: 40_000, attempts: 3 },
+};
+
+/** Resolve the timeout/attempt plan for a URL (default: 2 attempts). */
+export function fetchPlanFor(url, defaultTimeoutMs) {
+  let host = "";
+  try {
+    host = new URL(url).hostname;
+  } catch {
+    /* malformed URL: fall through to the defaults */
+  }
+  const override = HOST_FETCH_OVERRIDES[host] || {};
+  return {
+    timeoutMs: override.timeoutMs ?? defaultTimeoutMs,
+    attempts: override.attempts ?? 2,
+  };
+}
 
 async function fetchOnce(fetchImpl, url, timeoutMs) {
   const controller = new AbortController();
@@ -58,7 +90,7 @@ async function fetchOnce(fetchImpl, url, timeoutMs) {
     const res = await fetchImpl(url, {
       signal: controller.signal,
       redirect: "follow",
-      headers: { "user-agent": USER_AGENT, accept: "text/html,application/xhtml+xml,application/pdf,*/*;q=0.8" },
+      headers: FETCH_HEADERS,
     });
     const body = new Uint8Array(await res.arrayBuffer());
     return { status: res.status, ok: res.ok, contentType: res.headers.get("content-type"), body };
@@ -67,10 +99,10 @@ async function fetchOnce(fetchImpl, url, timeoutMs) {
   }
 }
 
-/** Fetch with one retry on thrown errors or 5xx/429. */
-export async function fetchWithRetry(fetchImpl, url, timeoutMs) {
+/** Fetch with retries on thrown errors or 5xx/429 (default 2 attempts). */
+export async function fetchWithRetry(fetchImpl, url, timeoutMs, attempts = 2) {
   let last;
-  for (let attempt = 0; attempt < 2; attempt += 1) {
+  for (let attempt = 0; attempt < attempts; attempt += 1) {
     try {
       last = await fetchOnce(fetchImpl, url, timeoutMs);
       if (last.ok || (last.status < 500 && last.status !== 429)) return last;
@@ -92,7 +124,11 @@ export function nextRowState(row, result, nowIso) {
       consecutive_failures: (row.consecutive_failures || 0) + 1,
     };
   }
-  const { hash, text } = normalizeBody(result.body, result.contentType);
+  // nowIso doubles as the fetch date for the normalizer's date-token strip
+  // (stage 2.1): a page stamping the current date hashes identically night
+  // over night. This changed normalized output for affected sources — a
+  // one-time 'changed' wave on the first post-deploy run is expected.
+  const { hash, text } = normalizeBody(result.body, result.contentType, nowIso);
   const base = { ...row, last_fetched_at: nowIso, http_status: result.status, consecutive_failures: 0 };
   // Content columns (stage 2, JDC 2026-08-30): current_content holds the
   // normalized text exactly as hashed (null for non-textual bodies, which
@@ -170,7 +206,13 @@ export async function runMonitor({
       break;
     }
     const source = byId.get(row.registry_id);
-    const result = await fetchWithRetry(fetchImpl, source.source_url, Math.min(timeoutMs, remainingMs));
+    const plan = fetchPlanFor(source.source_url, timeoutMs);
+    const result = await fetchWithRetry(
+      fetchImpl,
+      source.source_url,
+      Math.min(plan.timeoutMs, remainingMs),
+      plan.attempts,
+    );
     const next = nextRowState(row, result, new Date(now()).toISOString());
     await store.writeResult(next);
     summary.processed += 1;
