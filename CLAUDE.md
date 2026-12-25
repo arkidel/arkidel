@@ -1605,6 +1605,22 @@ that doesn't reconcile, copy that contradicts a previous decision, a
 brand-identity treatment that conflicts with this file — flag it rather than
 silently choose. The user can adjudicate.
 
+**Supabase API keys (JDC ruling 2026-12-25).** The app uses exactly two
+Supabase API variables: `VITE_SUPABASE_URL` and
+`VITE_SUPABASE_PUBLISHABLE_KEY` (an `sb_publishable_…` key). The browser client
+(`src/lib/supabase.js`) and `api/triage.mjs` both read them; triage adds the
+caller's own access token, so RLS governs. **No secret key exists or is
+needed** — no code uses a `service_role` / `sb_secret_…` key, and the monitor
+connects directly to Postgres as `monitor_bot`. Do not create one without a
+server-side use that requires it. Nothing reads a legacy anon-key variable, so
+there is no fallback to one. Supabase is deprecating the legacy `anon` /
+`service_role` JWT keys (early 2027 per its docs): **disable them in the
+Supabase dashboard only after production is verified on the publishable key**
+(sign-in, incidents, triage). The `anon` / `authenticated` / `service_role`
+names in migrations are Postgres roles, not API keys, and are unaffected.
+Env files: `.gitignore` ignores `.env` and `.env.*`; only `.env.example`
+(placeholders) is tracked.
+
 **Supabase CLI auth comes from the `SUPABASE_ACCESS_TOKEN` env var** (set in
 `~/.zshenv`) — never disable the bash sandbox and never run `supabase login` to
 work around keychain access under the sandbox; the env var supplies auth with
