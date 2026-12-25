@@ -127,13 +127,14 @@ forbidden.
 ### `src/breach-clock/engine.js` — rules engine
 
 Pure JavaScript, no React. Contains `computeDeadlines(facts)`, `isHighRisk`,
-`runTests`, and 121 test cases as of the serverless bundle (120 as of the
+`runTests`, and 124 test cases as of 2026-12-25 (121 as of the serverless
+bundle, 120 as of the
 unknown-count pass, 111 as of the harm-gate pass, 96 as of the
 category-conditioned pass, 60 as of the risk-assessment addition; every EU/UK
 case carries an explicit `riskLevel`). After any engine change, the test
 harness must pass — check the in-app Tests view (footer link in the rendered
 component) or run programmatically, plus
-`node scripts/adversarial-engine-tests.mjs` (91 cases).
+`node scripts/adversarial-engine-tests.mjs` (92 cases).
 
 **The engine is zone-free and refuses incomplete facts (serverless bundle,
 JDC 2026-08-22) — durable decisions.** `computeDeadlines` receives
@@ -164,8 +165,8 @@ test.
 **Guard convention (JDC, 2026-08-02): enumerate every suite by name.** Any
 pre-push, gate, or "suites green" claim runs EVERY suite the repository has,
 listed by name with each count — today: (1) the engine in-file harness
-(`runTests`, 121), (2) `scripts/adversarial-engine-tests.mjs` (91), (3) the
-vitest suite (`npm test`, 17 files / 152 tests), (4)
+(`runTests`, 124), (2) `scripts/adversarial-engine-tests.mjs` (92), (3) the
+vitest suite (`npm test`, 22 files / 222 tests), (4)
 `scripts/render-gate-memo.mjs` (8 fixtures). Never "both suites"
 or "the tests" — an unenumerated guard once let the vitest suite sit red for
 nine days. When a new suite is added, add it to this enumeration.
@@ -921,7 +922,7 @@ Files: `scripts/registry/generate.mjs` (generator; `npm run registry`,
 `npm run registry:check`), `registry.json` (committed output — never
 hand-edit; regenerate after any `data.js` change and commit both, or the
 `registry-drift` GitHub Actions workflow fails), `scripts/monitor/`
-(`normalize.mjs`, `store.mjs`, `run.mjs`; `npm run monitor` against
+(`normalize.mjs`, `store.mjs`, `supabase-ca.mjs`, `run.mjs`; `npm run monitor` against
 `MONITOR_DB_URL`, `--dry-run` for an in-memory pass), `api/monitor.mjs`
 (the cron route, `maxDuration: 300`), migration
 `supabase/migrations/20260823120000_monitor_source_state.sql` (table +
@@ -996,11 +997,18 @@ revisit fetch headers if persistent.
 
 **(v) Ops notes.** `MONITOR_DB_URL` must use the Supavisor pooler host
 (the direct `db.<ref>` host is IPv6-only and unreachable from Vercel)
-with the `monitor_bot` role, port 5432. Proper TLS: `MONITOR_DB_CA`
-(Sensitive; the Supabase CA certificate PEM) makes `store.mjs` verify
-the chain (`rejectUnauthorized: true`); until it is set,
-`sslmode=no-verify` in the URL is the interim posture, dropped by JDC
-once the CA var lands. Rotating `CRON_SECRET` or any env var requires a
+with the `monitor_bot` role, port 5432. **TLS is always verified (JDC
+ruling 2026-12-25; supersedes the `MONITOR_DB_CA` env var and the interim
+`sslmode=no-verify` posture).** The Supabase CA is committed at
+`scripts/monitor/supabase-ca.mjs` (public certificate, fingerprint-pinned,
+expires 2031-04-26), and `createMonitorPool` in `store.mjs` is the only way
+monitor code connects. It strips every SSL param from `MONITOR_DB_URL`
+because `pg` lets the URL override the `ssl` option — the earlier
+`MONITOR_DB_CA` code was silently defeated by `no-verify` in the URL. A
+verification failure stops the run with a clear error; there is no
+unverified fallback. `MONITOR_DB_CA` is no longer read. Remove
+`sslmode=no-verify` from the Vercel value only AFTER this code is deployed:
+the older code would otherwise connect without TLS. Rotating `CRON_SECRET` or any env var requires a
 redeploy to take effect. `vercel env pull` returns "[SENSITIVE]"
 placeholders for Sensitive vars. The on-demand monitor trigger is:
 

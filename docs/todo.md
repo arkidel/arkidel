@@ -786,9 +786,12 @@ fetch_error, 12.5s):
   (`https://www.oag.state.va.us/CCSWeb2/`, JDC ruling (b) 2026-08-30) is
   the landing page; revisit pointing at the requirements PDF now that the
   diff surface exists (PDFs hash as raw bytes — no text diff). OPEN.
-- **MONITOR_DB_CA** — set the Supabase CA PEM in Vercel (Sensitive), then
-  drop `sslmode=no-verify` from `MONITOR_DB_URL` (interim posture only;
-  see CLAUDE.md stage-2 ops notes). OPEN.
+- **Monitor verified TLS — dashboard follow-through** (JDC). The code now
+  always verifies against the committed CA (2026-12-25; see CLAUDE.md
+  stage-2 ops notes). After it is deployed and one monitor run succeeds:
+  remove `sslmode=no-verify` from `MONITOR_DB_URL` in Vercel, delete
+  `MONITOR_DB_CA` if it was ever set (nothing reads it), redeploy, and run
+  the monitor once more. OPEN.
 
 ---
 
@@ -818,7 +821,7 @@ fetch_error, 12.5s):
   sticky `changed`); `/monitor` review surface (org members, counsel
   register, deterministic client-side diff); content columns on
   `monitor_source_state`; cron-route logging + `MONITOR_DB_CA` TLS
-  hardening; VA AG `source_url` amendment (first pipeline catch — OAG
+  hardening (later found ineffective; superseded 2026-12-25); VA AG `source_url` amendment (first pipeline catch — OAG
   restructure 404). Review timing batched at session start — no push
   alerts in v1. Bill watching deferred post-launch.
 

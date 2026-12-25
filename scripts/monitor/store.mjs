@@ -11,6 +11,9 @@
 // the scoped monitor role via MONITOR_DB_URL (never the service role).
 // =============================================================================
 
+import { X509Certificate } from "node:crypto";
+import { SUPABASE_CA_PEM, SUPABASE_CA_SHA256 } from "./supabase-ca.mjs";
+
 function compareStalest(a, b) {
   const ta = a.last_fetched_at ? new Date(a.last_fetched_at).getTime() : -Infinity;
   const tb = b.last_fetched_at ? new Date(b.last_fetched_at).getTime() : -Infinity;
@@ -57,26 +60,90 @@ export function createMemoryStore(initialRows = []) {
   };
 }
 
-export async function createPgStore(connectionString) {
+// -----------------------------------------------------------------------------
+// DATABASE CONNECTION — verified TLS, always (JDC ruling 2026-12-25).
+//
+// Every monitor connection goes through createMonitorPool. The server's chain
+// and hostname are verified against the committed Supabase CA
+// (supabase-ca.mjs); there is no unverified mode and no fallback to one.
+//
+// SSL params are stripped from MONITOR_DB_URL because pg lets the URL WIN
+// over the `ssl` option: `?sslmode=no-verify` silently disables verification,
+// and `require` / `verify-full` silently discard the supplied CA. Do not
+// remove the stripping as redundant — it is the safety property.
+//
+// Connection constraint: the direct db.<ref> host is IPv6-only and
+// unreachable from Vercel — MONITOR_DB_URL must use the Supavisor pooler host.
+// -----------------------------------------------------------------------------
+
+function assertPinnedCa(ca) {
+  let fingerprint;
+  try {
+    fingerprint = new X509Certificate(ca).fingerprint256;
+  } catch {
+    throw new Error(
+      "Monitor DB TLS: the Supabase CA certificate is missing or unreadable (scripts/monitor/supabase-ca.mjs). Refusing to connect.",
+    );
+  }
+  if (fingerprint !== SUPABASE_CA_SHA256) {
+    throw new Error(
+      "Monitor DB TLS: the CA certificate does not match the pinned Supabase CA fingerprint (scripts/monitor/supabase-ca.mjs). Refusing to connect.",
+    );
+  }
+}
+
+// Pure: connection string in, pg config out. No I/O.
+export function buildMonitorDbConfig(connectionString, { ca = SUPABASE_CA_PEM } = {}) {
+  assertPinnedCa(ca);
+  let url;
+  try {
+    url = new URL(connectionString);
+  } catch {
+    // Never rethrow the original: Node attaches the input — the full
+    // connection string, password included — to the error object.
+    throw new Error("MONITOR_DB_URL is not a valid Postgres URL.");
+  }
+  if (url.protocol !== "postgres:" && url.protocol !== "postgresql:") {
+    throw new Error("MONITOR_DB_URL is not a valid Postgres URL.");
+  }
+  for (const key of [...url.searchParams.keys()]) {
+    if (/^(ssl|uselibpqcompat$)/i.test(key)) url.searchParams.delete(key);
+  }
+  return { connectionString: url.toString(), ssl: { ca, rejectUnauthorized: true } };
+}
+
+const TLS_ERROR_CODE = /CERT|SELF_SIGNED|UNABLE_TO_VERIFY|^ERR_(TLS|SSL)_/;
+
+// Names a certificate failure as one; every other error passes through.
+export function describeDbError(err) {
+  const noTls = /server does not support SSL/i.test(err?.message || "");
+  if (!noTls && !TLS_ERROR_CODE.test(err?.code || "")) return err;
+  return new Error(
+    `Monitor DB TLS verification failed (${err.code || "no TLS"}): ${err.message}. ` +
+      "The connection was refused; the monitor never falls back to unverified TLS. " +
+      "Check that MONITOR_DB_URL uses the Supabase pooler host and that scripts/monitor/supabase-ca.mjs is current.",
+    { cause: err },
+  );
+}
+
+export async function createMonitorPool(connectionString, { max = 2 } = {}) {
+  const config = buildMonitorDbConfig(connectionString);
   const { default: pg } = await import("pg");
-  // TLS: when MONITOR_DB_CA is set (Sensitive env var, value = the Supabase
-  // CA certificate PEM, set by JDC in the Vercel dashboard), the chain is
-  // verified against that CA explicitly — overriding any sslmode param in
-  // the URL. The Supavisor pooler's certificate chain is signed by
-  // Supabase's own CA, which Node's default trust store does not carry, so
-  // sslmode=no-verify in MONITOR_DB_URL is the interim posture only until
-  // MONITOR_DB_CA is set; once it is, JDC drops no-verify from the URL.
-  // When MONITOR_DB_CA is absent, behavior is unchanged (URL governs).
-  //
-  // Connection constraint either way: the direct db.<ref> host is IPv6-only
-  // and unreachable from Vercel — MONITOR_DB_URL must use the Supavisor
-  // pooler host.
-  const ca = process.env.MONITOR_DB_CA;
-  const pool = new pg.Pool({
-    connectionString,
-    max: 2,
-    ...(ca ? { ssl: { ca, rejectUnauthorized: true } } : {}),
-  });
+  const pool = new pg.Pool({ ...config, max });
+  return {
+    async query(...args) {
+      try {
+        return await pool.query(...args);
+      } catch (err) {
+        throw describeDbError(err);
+      }
+    },
+    end: () => pool.end(),
+  };
+}
+
+export async function createPgStore(connectionString) {
+  const pool = await createMonitorPool(connectionString);
   return {
     async ensureRows(staticRows) {
       let inserted = 0;

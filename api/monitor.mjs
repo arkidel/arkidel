@@ -10,9 +10,8 @@
 //   CRON_SECRET      shared secret Vercel attaches to cron requests
 //   MONITOR_DB_URL   Postgres URL for the scoped monitor_bot role (must use
 //                    the Supavisor pooler host — the direct db.<ref> host is
-//                    IPv6-only and unreachable from Vercel)
-//   MONITOR_DB_CA    optional Supabase CA certificate PEM; when set, store.mjs
-//                    verifies the TLS chain against it (see store.mjs)
+//                    IPv6-only and unreachable from Vercel). TLS is always
+//                    verified against the committed CA (see store.mjs).
 
 import { timingSafeEqual } from "node:crypto";
 import { runMonitor } from "../scripts/monitor/run.mjs";

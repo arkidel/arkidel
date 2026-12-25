@@ -14,10 +14,11 @@
 //
 //   MONITOR_DB_URL=postgres://monitor_bot:…  node scripts/monitor/list-orphans.mjs
 //
-// Respects MONITOR_DB_CA exactly as store.mjs does (verified TLS when set).
+// Connects through createMonitorPool (store.mjs): verified TLS, always.
 // =============================================================================
 
 import { loadRegistry } from "./run.mjs";
+import { createMonitorPool } from "./store.mjs";
 
 const url = process.env.MONITOR_DB_URL;
 if (!url) {
@@ -25,13 +26,7 @@ if (!url) {
   process.exit(1);
 }
 
-const { default: pg } = await import("pg");
-const ca = process.env.MONITOR_DB_CA;
-const pool = new pg.Pool({
-  connectionString: url,
-  max: 1,
-  ...(ca ? { ssl: { ca, rejectUnauthorized: true } } : {}),
-});
+const pool = await createMonitorPool(url, { max: 1 });
 
 try {
   const registryIds = loadRegistry().sources.map((s) => s.id);
